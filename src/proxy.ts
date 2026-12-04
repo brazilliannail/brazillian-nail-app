@@ -17,6 +17,11 @@ const authMiddleware = auth.middleware({ loginUrl: "/auth/sign-in" });
  * para a resposta real. Remover este contorno quando o pacote publicar uma correção.
  */
 export default async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  if (pathname === "/api/mcp" || pathname === "/.well-known/oauth-protected-resource/api/mcp") {
+    return NextResponse.next();
+  }
+
   if (request.method === "GET" || request.method === "HEAD") {
     return authMiddleware(request);
   }

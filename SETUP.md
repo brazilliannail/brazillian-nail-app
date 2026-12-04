@@ -134,3 +134,20 @@ As variáveis privadas de Vercel, Neon e autenticação não devem ser copiadas 
 ## Backup
 
 A exportação manual fica em **Configurações → Backup e dados**. Os arquivos baixados contêm dados pessoais e devem ser guardados em pasta privada. Para a rotina e recuperação, consulte `BACKUP_RESTORE.md`.
+
+## MCP da agenda
+
+Para habilitar o endpoint em um deployment de teste, use um provedor OAuth
+compatível com clientes MCP e configure as variáveis do servidor abaixo.
+O endpoint responde 404 enquanto a configuração estiver incompleta.
+
+- `AGENDA_MCP_RESOURCE` — URL HTTPS exata do endpoint `/api/mcp`, também usada como audiência do token.
+- `AGENDA_MCP_ISSUER` — identificador HTTPS do provedor OAuth.
+- `AGENDA_MCP_JWKS_URL` — URL HTTPS das chaves públicas desse provedor.
+- `AGENDA_MCP_SUBJECT` — identificador `sub` da conta autorizada no provedor.
+
+O provedor deve emitir um token de acesso JWT RS256 ou ES256, com expiração,
+o sujeito autorizado, audiência igual à URL do endpoint e escopo `agenda:read`.
+Cadastre o cliente ChatGPT no provedor conforme a documentação de
+[autenticação de plugins](https://developers.openai.com/plugins/build/auth).
+O login do painel continua usando a sessão existente.
