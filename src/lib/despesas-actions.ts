@@ -11,7 +11,6 @@ import {
   proximosLancamentoDespesaIds,
 } from "@/lib/despesas-repo";
 import {
-  CATEGORIAS_DESPESA,
   dataISOValida,
   dolaresParaCentavos,
   gerarParcelas,
@@ -23,79 +22,29 @@ import {
   type LancamentoDespesa,
 } from "@/lib/despesas-mock";
 import { formatDateISO } from "@/lib/date";
+import {
+  criarDespesaAvulsa,
+  FORMAS_PAGAMENTO_VALIDAS,
+  validarCamposComuns,
+  validarValorDolares,
+  type NovaDespesaAvulsa,
+} from "@/lib/despesas-core";
 
-const FORMAS_PAGAMENTO_VALIDAS = ["dinheiro", "cartaoCredito", "cartaoDebito", "zelle", "venmo", "cashApp", "cheque", "outra"];
 const MAX_PARCELAS = 60;
 
 function hojeISO() {
   return formatDateISO(new Date());
 }
 
-function competenciaDe(vencimentoISO: string) {
-  return vencimentoISO.slice(0, 7);
-}
-
-function validarCamposComuns(dados: { descricao: string; categoria: CategoriaDespesa; data: string }) {
-  if (dados.descricao.trim().length === 0) throw new Error("Descrição é obrigatória.");
-  if (!CATEGORIAS_DESPESA.includes(dados.categoria)) throw new Error("Categoria inválida.");
-  if (!dataISOValida(dados.data)) throw new Error("Data inválida.");
-}
-
-function validarValorDolares(valor: number, campo = "Valor") {
-  if (!Number.isFinite(valor) || valor <= 0) throw new Error(`${campo} deve ser maior que zero.`);
-}
-
-export type NovaDespesaAvulsa = {
-  descricao: string;
-  categoria: CategoriaDespesa;
-  valorTotal: number;
-  data: string;
-  observacoesPt?: string;
-  observacoesEn?: string;
-};
+export type { NovaDespesaAvulsa };
 
 /** Compra avulsa: um único lançamento, vencendo na própria data da despesa. */
 export async function criarDespesaAvulsaAction(dados: NovaDespesaAvulsa): Promise<Despesa> {
   await requireRosangela();
-  validarCamposComuns(dados);
-  validarValorDolares(dados.valorTotal);
-
-  const valorTotalCentavos = dolaresParaCentavos(dados.valorTotal);
-
-  const row = await prisma.$transaction(async (tx) => {
-    const { id, numeroSequencial } = await nextDespesaId(tx);
-    const despesa = await tx.despesa.create({
-      data: {
-        id,
-        numeroSequencial,
-        descricao: dados.descricao.trim(),
-        categoria: dados.categoria,
-        tipo: "avulsa",
-        valorTotalCentavos,
-        data: dados.data,
-        observacoesPt: dados.observacoesPt ?? "",
-        observacoesEn: dados.observacoesEn ?? "",
-      },
-    });
-
-    const [lancamentoId] = await proximosLancamentoDespesaIds(tx, 1);
-    await tx.lancamentoDespesa.create({
-      data: {
-        id: lancamentoId.id,
-        numeroSequencial: lancamentoId.numeroSequencial,
-        despesaId: id,
-        competencia: competenciaDe(dados.data),
-        vencimento: dados.data,
-        valorCentavos: valorTotalCentavos,
-      },
-    });
-
-    return despesa;
-  });
-
+  const despesa = await criarDespesaAvulsa(dados);
   revalidatePath("/despesas");
   revalidatePath("/financeiro");
-  return mapDespesaRow(row);
+  return despesa;
 }
 
 export type NovaDespesaParcelada = {

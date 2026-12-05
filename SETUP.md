@@ -134,3 +134,23 @@ As variáveis privadas de Vercel, Neon e autenticação não devem ser copiadas 
 ## Backup
 
 A exportação manual fica em **Configurações → Backup e dados**. Os arquivos baixados contêm dados pessoais e devem ser guardados em pasta privada. Para a rotina e recuperação, consulte `BACKUP_RESTORE.md`.
+
+## MCP (Claude e ChatGPT)
+
+O endpoint `/api/mcp` deixa a Rosangela consultar e lançar dados por conversa (inclusive por
+voz) no Claude ou no ChatGPT. Ele tem o próprio servidor OAuth, sem provedor externo e sem
+tabelas novas: tudo é assinado com a chave abaixo.
+
+1. Na Vercel, em **Settings → Environment Variables**, crie `MCP_CHAVE_ACESSO` (Production) com
+   uma senha longa e aleatória (mínimo 24 caracteres; ex.: `openssl rand -base64 32`). Faça um
+   novo deploy. Sem ela o endpoint responde 503.
+2. No Claude: **Configurações → Conectores → Adicionar conector personalizado**, URL
+   `https://brazillian-nail-app.vercel.app/api/mcp`. No ChatGPT: **Configurações → Apps →
+   Modo de desenvolvedor → Criar**, mesma URL, autenticação OAuth.
+3. Na tela "Conectar ao Brazillian Nail", digite a `MCP_CHAVE_ACESSO`.
+
+Para revogar todos os acessos, troque o valor de `MCP_CHAVE_ACESSO` e faça novo deploy.
+
+Ferramentas: `consultar_agenda_do_dia`, `listar_horarios_livres`, `relatorio_do_periodo`,
+`listar_valores_pendentes`, `buscar_cliente`, `listar_despesas` (leitura) e
+`registrar_despesa` (escrita; Claude e ChatGPT pedem confirmação antes de executar).
