@@ -6,6 +6,8 @@ import { atualizarStatusAgendamento, criarAgendamento, reagendarAgendamento } fr
 import { criarCliente } from "@/lib/clientes-core";
 import { formatMinutesAsTime, isoToMMDDYYYY } from "@/lib/date";
 import { registrarFerramentasGestao } from "@/lib/mcp-gestao";
+import { registrarFerramentasMensagens } from "@/lib/mcp-mensagens";
+import { registrarConsentimento } from "@/lib/mensageria/consentimento";
 import { dataLocal, escrita, executar, horario, invalidarCache, leitura, minutos, resumoAgendamento } from "@/lib/mcp-util";
 import { prisma } from "@/lib/db";
 import { criarDespesaAvulsa, FORMAS_PAGAMENTO_VALIDAS } from "@/lib/despesas-core";
@@ -35,7 +37,9 @@ function criarServidor() {
         "Antes de qualquer ação que grava dados (cliente, agendamento, status, despesa), confirme os detalhes com a usuária. " +
         "Para agendar, use buscar_cliente e listar_servicos para obter os ids; se a cliente não existir, ofereça cadastrar. " +
         "Para confirmar, cancelar, remarcar, editar ou concluir, use consultar_agenda_do_dia para achar o id do agendamento. " +
-        "Nunca exclua clientes: use alterar_status_cliente para desativar, só depois da confirmação explícita da usuária.",
+        "Nunca exclua clientes: use alterar_status_cliente para desativar, só depois da confirmação explícita da usuária. " +
+        "Mensagens: aniversário é sempre manual (preparar_mensagem_aniversario devolve o link do WhatsApp); " +
+        "para enviar lembrete ou mensagem, confirme antes com a usuária; se o envio automático estiver desligado, ofereça o link manual.",
     },
   );
 
@@ -114,7 +118,12 @@ function criarServidor() {
           id: c.id,
           nome: c.nome,
           nomePreferencia: c.nomePreferencia,
-          contatos: c.contatos,
+          status: c.status,
+          aniversario:
+            c.aniversarioDia && c.aniversarioMes
+              ? { dia: c.aniversarioDia, mes: c.aniversarioMes, ano: c.aniversarioAno }
+              : null,
+          contatos: c.contatos.map(({ descadastradoEm, ...contato }) => ({ ...contato, descadastrado: Boolean(descadastradoEm) })),
           proximosAgendamentos: c.agendamentos.map((a) => ({
             data: a.data,
             inicio: formatMinutesAsTime(a.inicioMin),
@@ -198,12 +207,23 @@ function criarServidor() {
         canalPreferido: z.enum(["whatsapp", "sms", "ambos"]).default("whatsapp"),
         idioma: z.enum(["pt", "en", "bilingue"]).default("pt"),
         observacoes: z.string().max(1000).optional(),
+        aniversarioDia: z.number().int().min(1).max(31).optional().describe("Dia do aniversário (com o mês)."),
+        aniversarioMes: z.number().int().min(1).max(12).optional().describe("Mês do aniversário (com o dia)."),
+        aniversarioAno: z.number().int().min(1900).max(2100).optional().describe("Ano de nascimento (opcional)."),
+        consentimentoWhatsapp: z.boolean().optional().describe("true se a cliente aceitou receber mensagens automáticas pelo WhatsApp."),
+        consentimentoSms: z.boolean().optional().describe("true se a cliente aceitou receber SMS automáticos."),
       },
       annotations: escrita,
     },
-    ({ nome, nomePreferencia, telefone, canalPreferido, idioma, observacoes }) =>
+    ({ nome, nomePreferencia, telefone, canalPreferido, idioma, observacoes, aniversarioDia, aniversarioMes, aniversarioAno, consentimentoWhatsapp, consentimentoSms }) =>
       executar(async () => {
+        if ((aniversarioDia === undefined) !== (aniversarioMes === undefined)) {
+          throw new Error("Informe o dia e o mês do aniversário juntos.");
+        }
         const cliente = await criarCliente({
+          aniversarioDia: aniversarioDia ?? null,
+          aniversarioMes: aniversarioMes ?? null,
+          aniversarioAno: aniversarioAno ?? null,
           nome,
           nomePreferencia: nomePreferencia || null,
           contatoPrincipal: telefone
@@ -220,8 +240,17 @@ function criarServidor() {
           valorPendente: 0,
           historico: [],
         });
+        if (cliente.contatoPrincipal && (consentimentoWhatsapp || consentimentoSms)) {
+          await registrarConsentimento(cliente.id, { whatsapp: consentimentoWhatsapp, sms: consentimentoSms }, "cadastro por voz (MCP)");
+        }
         invalidarCache();
-        return { cadastrada: true, id: cliente.id, nome: cliente.nome, telefone: cliente.contatoPrincipal?.telefone ?? null };
+        return {
+          cadastrada: true,
+          id: cliente.id,
+          nome: cliente.nome,
+          telefone: cliente.contatoPrincipal?.telefone ?? null,
+          aniversario: cliente.aniversarioDia ? `${cliente.aniversarioDia}/${cliente.aniversarioMes}` : null,
+        };
       }),
   );
 
@@ -319,6 +348,7 @@ function criarServidor() {
   );
 
   registrarFerramentasGestao(server);
+  registrarFerramentasMensagens(server);
 
   return server;
 }

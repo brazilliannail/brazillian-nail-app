@@ -1,4 +1,4 @@
-import { HomeIcon, CalendarIcon, UsersIcon, TagIcon, ScissorsIcon, WalletIcon, BuildingIcon, BellIcon, GearIcon } from "@/components/icons";
+import { HomeIcon, CalendarIcon, UsersIcon, TagIcon, ScissorsIcon, WalletIcon, BuildingIcon, BellIcon, GearIcon, MessageIcon } from "@/components/icons";
 import type { Dictionary } from "@/lib/i18n";
 
 export type NavKey = keyof Dictionary["nav"];
@@ -15,6 +15,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "financeiro", href: "/financeiro", icon: WalletIcon },
   { key: "despesas", href: "/despesas", icon: BuildingIcon },
   { key: "lembretes", href: "/lembretes", icon: BellIcon },
+  { key: "mensagens", href: "/mensagens", icon: MessageIcon },
   { key: "configuracoes", href: "/configuracoes", icon: GearIcon },
 ];
 
@@ -22,4 +23,4 @@ export const NAV_ITEMS: NavItem[] = [
 export const BOTTOM_NAV_PRIMARY_KEYS: NavKey[] = ["inicio", "agenda", "clientes", "financeiro"];
 
 /** Itens agrupados dentro de "Mais" na barra inferior. */
-export const BOTTOM_NAV_MORE_KEYS: NavKey[] = ["servicos", "atendimentos", "despesas", "lembretes", "configuracoes"];
+export const BOTTOM_NAV_MORE_KEYS: NavKey[] = ["servicos", "atendimentos", "despesas", "lembretes", "mensagens", "configuracoes"];

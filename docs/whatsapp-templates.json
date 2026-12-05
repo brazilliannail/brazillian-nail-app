@@ -1,0 +1,104 @@
+{
+  "_comentario": "Templates de UTILIDADE para cadastrar na Meta (via Telnyx). Parâmetros: {{1}} nome, {{2}} data, {{3}} horário, {{4}} serviço. Sem conteúdo promocional, senão a Meta reclassifica como marketing e não entrega nos EUA.",
+  "templates": [
+    {
+      "name": "bn_confirmacao_agendamento",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}! Seu horário no Brazillian Nail foi agendado para {{2}} às {{3}} ({{4}}). Qualquer dúvida, é só responder esta mensagem.", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_confirmacao_agendamento",
+      "category": "UTILITY",
+      "language": "en_US",
+      "components": [
+        { "type": "BODY", "text": "Hi {{1}}! Your Brazillian Nail appointment is booked for {{2}} at {{3}} ({{4}}). Reply to this message with any questions.", "example": { "body_text": [["Maria", "Saturday, 12/06", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_confirmacao_agendamento_bilingue",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}! Seu horário no Brazillian Nail foi agendado para {{2}} às {{3}} ({{4}}).\n\nHi {{1}}! Your Brazillian Nail appointment is booked for {{2}} at {{3}} ({{4}}).", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_lembrete_dia_anterior",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}! Lembrete do seu horário amanhã, {{2}}, às {{3}} ({{4}}) no Brazillian Nail. Você confirma?", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } },
+        { "type": "BUTTONS", "buttons": [ { "type": "QUICK_REPLY", "text": "Confirmar" }, { "type": "QUICK_REPLY", "text": "Cancelar" } ] }
+      ]
+    },
+    {
+      "name": "bn_lembrete_dia_anterior",
+      "category": "UTILITY",
+      "language": "en_US",
+      "components": [
+        { "type": "BODY", "text": "Hi {{1}}! Reminder of your Brazillian Nail appointment tomorrow, {{2}}, at {{3}} ({{4}}). Can you confirm?", "example": { "body_text": [["Maria", "Saturday, 12/06", "2:30 PM", "Manicure"]] } },
+        { "type": "BUTTONS", "buttons": [ { "type": "QUICK_REPLY", "text": "Confirm" }, { "type": "QUICK_REPLY", "text": "Cancel" } ] }
+      ]
+    },
+    {
+      "name": "bn_lembrete_dia_anterior_bilingue",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}! Lembrete do seu horário amanhã, {{2}}, às {{3}} ({{4}}) no Brazillian Nail.\n\nHi {{1}}! Reminder of your appointment tomorrow, {{2}}, at {{3}} ({{4}}).", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } },
+        { "type": "BUTTONS", "buttons": [ { "type": "QUICK_REPLY", "text": "Confirmar / Confirm" }, { "type": "QUICK_REPLY", "text": "Cancelar / Cancel" } ] }
+      ]
+    },
+    {
+      "name": "bn_aviso_cancelamento",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}, seu horário de {{2}} às {{3}} ({{4}}) no Brazillian Nail foi cancelado. Para remarcar, é só responder esta mensagem.", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_aviso_cancelamento",
+      "category": "UTILITY",
+      "language": "en_US",
+      "components": [
+        { "type": "BODY", "text": "Hi {{1}}, your Brazillian Nail appointment on {{2}} at {{3}} ({{4}}) was cancelled. Reply to this message to reschedule.", "example": { "body_text": [["Maria", "Saturday, 12/06", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_aviso_cancelamento_bilingue",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}, seu horário de {{2}} às {{3}} ({{4}}) no Brazillian Nail foi cancelado.\n\nHi {{1}}, your appointment on {{2}} at {{3}} ({{4}}) was cancelled.", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_aviso_remarcacao",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}! Seu horário no Brazillian Nail foi remarcado para {{2}} às {{3}} ({{4}}).", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_aviso_remarcacao",
+      "category": "UTILITY",
+      "language": "en_US",
+      "components": [
+        { "type": "BODY", "text": "Hi {{1}}! Your Brazillian Nail appointment was moved to {{2}} at {{3}} ({{4}}).", "example": { "body_text": [["Maria", "Saturday, 12/06", "2:30 PM", "Manicure"]] } }
+      ]
+    },
+    {
+      "name": "bn_aviso_remarcacao_bilingue",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "components": [
+        { "type": "BODY", "text": "Olá {{1}}! Seu horário no Brazillian Nail foi remarcado para {{2}} às {{3}} ({{4}}).\n\nHi {{1}}! Your appointment was moved to {{2}} at {{3}} ({{4}}).", "example": { "body_text": [["Maria", "sábado, 06/12", "2:30 PM", "Manicure"]] } }
+      ]
+    }
+  ]
+}

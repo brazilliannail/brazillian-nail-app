@@ -160,3 +160,45 @@ cancelar, falta), `remarcar_agendamento`, `concluir_atendimento`, `registrar_pag
 antes de executar). As escritas usam as mesmas regras das telas (`agenda-core.ts`,
 `clientes-core.ts`, `atendimentos-core.ts`, `despesas-core.ts`): expediente, dias de funcionamento, conflito de horário e
 transições de status.
+
+## Mensagens automáticas (WhatsApp e SMS via Telnyx)
+
+Tudo já está no código, mas **desligado**: `configuracoes.mensageria_modo = 'desligado'` e todas as
+automações com `ativo = false`. Sem credenciais, nenhum envio sai mesmo que alguém ligue a chave.
+Painel: menu **Mensagens** (`/mensagens`).
+
+### O que existe
+
+- **Aniversariantes (MCP):** `listar_aniversariantes`, `preparar_mensagem_aniversario`, `aniversariantes_com_links`.
+  O envio de parabéns é sempre manual pelo link `wa.me`: a Meta não entrega mensagens de marketing para números dos EUA.
+- **Envio por voz (MCP):** `enviar_lembrete`, `enviar_mensagem_personalizada`, `preparar_link_whatsapp`, `resumo_mensagens`.
+- **Automações:** confirmação ao agendar, lembrete no dia anterior (cron diário), aviso de cancelamento e de remarcação.
+- **Respostas das clientes** (webhook `/api/mensagens/webhook`): `1`/Sim/Confirmar confirma, `2`/Cancelar cancela,
+  STOP/PARAR descadastra, START/VOLTAR reativa. Só agem nos modos teste (números da lista) e produção.
+- **Segurança:** histórico em `mensagens_log` (entrega, leitura, falha, custo estimado e real), chave única por envio
+  (não duplica), consentimento por canal no contato, limite mensal (padrão US$ 10, alerta em 80%).
+
+### Variáveis de ambiente (Vercel → Production), só na ativação
+
+| Variável | O que é |
+|---|---|
+| `TELNYX_API_KEY` | Chave da API da Telnyx |
+| `TELNYX_WHATSAPP_NUMERO` | Número do WhatsApp em +E.164, depois da coexistência |
+| `TELNYX_SMS_NUMERO` | Número de SMS em +E.164, depois do registro 10DLC (opcional) |
+| `TELNYX_MESSAGING_PROFILE_ID` | Perfil de mensagens da Telnyx (opcional) |
+| `TELNYX_PUBLIC_KEY` | Chave pública (base64) da Telnyx para validar webhooks |
+| `APP_URL_PUBLICA` | `https://brazillian-nail-app.vercel.app` (para o webhook de status) |
+| `CRON_SECRET` | Segredo aleatório (16+ caracteres) do cron diário |
+
+### Ativação (cada passo só com autorização expressa)
+
+1. Passar o número do salão para o app WhatsApp Business e aguardar 7 a 30 dias.
+2. Criar a conta na Telnyx e fazer a coexistência pelo Embedded Signup (Mission Control → Messaging → WhatsApp).
+3. Cadastrar os templates de `docs/whatsapp-templates.json` (categoria UTILITY) e aguardar a aprovação.
+4. Configurar o webhook da Telnyx para `https://brazillian-nail-app.vercel.app/api/mensagens/webhook`.
+5. Preencher as variáveis acima na Vercel e fazer um novo deploy.
+6. Em **Mensagens**: modo **Teste**, com o número de teste; marcar consentimento só desse contato; testar lembrete,
+   confirmação pelo botão e STOP.
+7. Registrar o consentimento das clientes e ligar as automações uma por vez. Só então mudar para **Produção**.
+
+O cron (`vercel.json`) roda uma vez por dia às 23:00 UTC (6 PM no inverno, 7 PM no verão de Nova York).
