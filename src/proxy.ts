@@ -17,6 +17,12 @@ const authMiddleware = auth.middleware({ loginUrl: "/auth/sign-in" });
  * para a resposta real. Remover este contorno quando o pacote publicar uma correção.
  */
 export default async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  // MCP e OAuth do MCP têm autenticação própria (token Bearer / chave de acesso), sem cookie de sessão.
+  if (pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || pathname.startsWith("/.well-known/oauth-")) {
+    return NextResponse.next();
+  }
+
   if (request.method === "GET" || request.method === "HEAD") {
     return authMiddleware(request);
   }
