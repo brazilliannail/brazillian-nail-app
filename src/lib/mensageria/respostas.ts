@@ -33,7 +33,11 @@ export function interpretarResposta(texto: string | undefined, botao?: string): 
   if (b.includes("confirm")) return "confirmar";
   if (b.includes("cancel")) return "cancelar";
   if (!texto) return null;
-  const t = semAcento(texto).replace(/[.!?,;:]+$/g, "");
+  // Respostas úteis são curtas; cortar antes evita custo alto com textos enormes.
+  const base = semAcento(texto.slice(0, 60));
+  let fim = base.length;
+  while (fim > 0 && ".!?,;: ".includes(base[fim - 1])) fim -= 1;
+  const t = base.slice(0, fim);
   if (DESCADASTRAR.has(t)) return "descadastrar";
   if (REATIVAR.has(t)) return "reativar";
   if (CONFIRMAR.has(t)) return "confirmar";
