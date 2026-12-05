@@ -7,8 +7,9 @@ import {
   lerClientId,
   origemPublica,
   respostaNaoConfigurado,
+  clientIdDaRequisicao,
+  renovarTokens,
   trocarCodigo,
-  validarRefreshToken,
 } from "@/lib/mcp-oauth";
 
 export const dynamic = "force-dynamic";
@@ -34,12 +35,13 @@ export async function POST(request: Request) {
     return erroOAuth("invalid_request", "Corpo da requisição inválido.");
   }
 
-  const clientId = p.client_id ?? "";
-  if (!clientId || !(await lerClientId(chave, origem, clientId))) {
+  const clientId = clientIdDaRequisicao(request, p);
+  if (clientId && !(await lerClientId(chave, origem, clientId))) {
     return erroOAuth("invalid_client", "Cliente não registrado.", 401);
   }
 
   if (p.grant_type === "authorization_code") {
+    if (!clientId) return erroOAuth("invalid_client", "Informe o client_id.", 401);
     const ok = await trocarCodigo(chave, origem, {
       code: p.code ?? "",
       clientId,
@@ -51,10 +53,9 @@ export async function POST(request: Request) {
   }
 
   if (p.grant_type === "refresh_token") {
-    if (!(await validarRefreshToken(chave, origem, p.refresh_token ?? "", clientId))) {
-      return erroOAuth("invalid_grant", "Token de renovação inválido ou expirado.");
-    }
-    return jsonOAuth(await emitirTokens(chave, origem, clientId));
+    const tokens = await renovarTokens(chave, origem, p.refresh_token ?? "", clientId || undefined);
+    if (!tokens) return erroOAuth("invalid_grant", "Token de renovação inválido ou expirado.");
+    return jsonOAuth(tokens);
   }
 
   return erroOAuth("unsupported_grant_type", "Use authorization_code ou refresh_token.");
