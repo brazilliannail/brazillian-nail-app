@@ -10,6 +10,7 @@ import { formatMinutesAsTime, isoToMMDDYYYY } from "@/lib/date";
 import { prisma } from "@/lib/db";
 import { FORMAS_PAGAMENTO_VALIDAS } from "@/lib/despesas-core";
 import { hojeNoSalao } from "@/lib/mcp-consultas";
+import { registrarConsentimento } from "@/lib/mensageria/consentimento";
 import { escrita, executar, horario, invalidarCache, minutos, resumoAgendamento } from "@/lib/mcp-util";
 
 /**
@@ -46,7 +47,8 @@ export function registrarFerramentasGestao(server: McpServer) {
     {
       title: "Editar cliente",
       description:
-        "Altera o cadastro de uma cliente existente pelo id (de buscar_cliente): nome, apelido, telefone principal e observações. " +
+        "Altera o cadastro de uma cliente existente pelo id (de buscar_cliente): nome, apelido, telefone principal, observações, " +
+        "aniversário (dia e mês juntos; ano opcional) e consentimento para mensagens automáticas. " +
         "Só os campos informados mudam. Não cria cadastro novo.",
       inputSchema: {
         clienteId: z.string().trim().min(1),
@@ -54,13 +56,29 @@ export function registrarFerramentasGestao(server: McpServer) {
         nomePreferencia: z.string().trim().max(60).optional().describe("Apelido. Envie vazio para remover."),
         telefone: z.string().trim().max(30).optional().describe("Novo telefone principal."),
         observacoes: z.string().max(1000).optional().describe("Substitui as observações atuais."),
+        aniversarioDia: z.number().int().min(1).max(31).optional().describe("Dia do aniversário (com o mês)."),
+        aniversarioMes: z.number().int().min(1).max(12).optional().describe("Mês do aniversário (com o dia)."),
+        aniversarioAno: z.number().int().min(1900).max(2100).optional().describe("Ano de nascimento (opcional)."),
+        removerAniversario: z.boolean().optional().describe("true para apagar o aniversário cadastrado."),
+        consentimentoWhatsapp: z.boolean().optional().describe("A cliente aceita (true) ou recusa (false) mensagens automáticas pelo WhatsApp."),
+        consentimentoSms: z.boolean().optional().describe("A cliente aceita (true) ou recusa (false) SMS automáticos."),
       },
       annotations: { ...escrita, idempotentHint: true },
     },
-    ({ clienteId, nome, nomePreferencia, telefone, observacoes }) =>
+    ({ clienteId, nome, nomePreferencia, telefone, observacoes, aniversarioDia, aniversarioMes, aniversarioAno, removerAniversario, consentimentoWhatsapp, consentimentoSms }) =>
       executar(async () => {
         const atual = await getClienteById(clienteId);
         if (!atual) throw new Error("Cliente não encontrada. Use buscar_cliente para obter o id.");
+        if ((aniversarioDia === undefined) !== (aniversarioMes === undefined)) {
+          throw new Error("Informe o dia e o mês do aniversário juntos.");
+        }
+        const aniversario = removerAniversario
+          ? { aniversarioDia: null, aniversarioMes: null, aniversarioAno: null }
+          : aniversarioDia !== undefined
+            ? { aniversarioDia, aniversarioMes: aniversarioMes!, aniversarioAno: aniversarioAno ?? null }
+            : aniversarioAno !== undefined
+              ? { aniversarioAno }
+              : {};
         const nomeFinal = nome ?? atual.nome;
         const contatoPrincipal =
           telefone === undefined
@@ -74,7 +92,12 @@ export function registrarFerramentasGestao(server: McpServer) {
           nomePreferencia: nomePreferencia === undefined ? atual.nomePreferencia : nomePreferencia || null,
           contatoPrincipal,
           observacoesPt: observacoes ?? atual.observacoesPt,
+          ...aniversario,
         });
+        const consentimento =
+          consentimentoWhatsapp !== undefined || consentimentoSms !== undefined
+            ? await registrarConsentimento(cliente.id, { whatsapp: consentimentoWhatsapp, sms: consentimentoSms }, "informado por voz (MCP)")
+            : null;
         invalidarCache();
         return {
           atualizada: true,
@@ -83,6 +106,10 @@ export function registrarFerramentasGestao(server: McpServer) {
           nomePreferencia: cliente.nomePreferencia,
           telefone: cliente.contatoPrincipal?.telefone ?? null,
           observacoes: cliente.observacoesPt,
+          aniversario: cliente.aniversarioDia ? { dia: cliente.aniversarioDia, mes: cliente.aniversarioMes, ano: cliente.aniversarioAno ?? null } : null,
+          ...(consentimento
+            ? { consentimentoWhatsapp: consentimento.consentimentoWhatsapp, consentimentoSms: consentimento.consentimentoSms, descadastrado: Boolean(consentimento.descadastradoEm) }
+            : {}),
         };
       }),
   );

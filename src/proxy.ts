@@ -19,7 +19,14 @@ const authMiddleware = auth.middleware({ loginUrl: "/auth/sign-in" });
 export default async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // MCP e OAuth do MCP têm autenticação própria (token Bearer / chave de acesso), sem cookie de sessão.
-  if (pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || pathname.startsWith("/.well-known/oauth-")) {
+  // Webhook da Telnyx (assinatura Ed25519) e cron da Vercel (CRON_SECRET) também.
+  if (
+    pathname === "/api/mcp" ||
+    pathname.startsWith("/api/mcp/") ||
+    pathname.startsWith("/.well-known/oauth-") ||
+    pathname === "/api/mensagens/webhook" ||
+    pathname === "/api/cron/lembretes"
+  ) {
     return NextResponse.next();
   }
 

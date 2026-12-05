@@ -11,6 +11,7 @@ import { mmddyyyyToISO, parseDateISO } from "@/lib/date";
 import { getConfiguracoes } from "@/lib/configuracoes-repo";
 import { expedienteDeConfiguracoes, diaSemanaDeData, type Expediente } from "@/lib/configuracoes-mock";
 import { sincronizarOrigensDoAgendamento } from "@/lib/proximos-retornos-sync";
+import { notificarEventoAgendamento } from "@/lib/mensageria/automacoes";
 
 /** Próximo id de agendamento, a partir de `numero_sequencial` (coluna indexada e única — mesmo
  * padrão usado por `clientes`). Substitui a varredura completa da tabela + regex usada antes. */
@@ -94,6 +95,11 @@ export async function criarAgendamento(dados: Omit<AgendaAppointment, "id">): Pr
     },
   });
 
+  // Mensagem automática (só sai se a mensageria e esta automação estiverem ligadas).
+  if (row.status === "aguardando" || row.status === "confirmado") {
+    await notificarEventoAgendamento("confirmacao_agendamento", row.id);
+  }
+
   return mapAgendamentoRow(row);
 }
 
@@ -151,6 +157,13 @@ export async function atualizarAgendamento(agendamento: AgendaAppointment): Prom
 
   await sincronizarOrigensDoAgendamento(prisma, row.id);
 
+  if (
+    (existente.data !== dataIso || existente.inicioMin !== agendamento.inicioMin) &&
+    (row.status === "aguardando" || row.status === "confirmado")
+  ) {
+    await notificarEventoAgendamento("aviso_remarcacao", row.id);
+  }
+
   return mapAgendamentoRow(row);
 }
 
@@ -180,6 +193,7 @@ export async function atualizarStatusAgendamento(id: string, status: StatusKey):
 
   const row = await prisma.agendamento.update({ where: { id }, data: { status } });
   await sincronizarOrigensDoAgendamento(prisma, row.id);
+  if (status === "cancelado") await notificarEventoAgendamento("aviso_cancelamento", row.id);
   return mapAgendamentoRow(row);
 }
 
@@ -236,6 +250,10 @@ export async function reagendarAgendamento(
   });
 
   await sincronizarOrigensDoAgendamento(prisma, row.id);
+
+  if (existente.data !== dataIso || existente.inicioMin !== novoInicioMin || existente.status === "cancelado") {
+    await notificarEventoAgendamento("aviso_remarcacao", row.id);
+  }
 
   return mapAgendamentoRow(row);
 }
