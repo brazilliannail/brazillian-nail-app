@@ -153,8 +153,10 @@ Para revogar todos os acessos, troque o valor de `MCP_CHAVE_ACESSO` e faça novo
 
 Ferramentas: `consultar_agenda_do_dia`, `listar_horarios_livres`, `relatorio_do_periodo`,
 `listar_valores_pendentes`, `buscar_cliente`, `listar_servicos`, `listar_despesas` (leitura) e
-`cadastrar_cliente`, `criar_agendamento`, `alterar_status_agendamento` (confirmar, cancelar,
-falta), `remarcar_agendamento` e `registrar_despesa` (escrita; Claude e ChatGPT pedem confirmação
+`cadastrar_cliente`, `editar_cliente`, `alterar_status_cliente` (desativar/reativar; não existe
+exclusão), `criar_agendamento`, `editar_agendamento`, `alterar_status_agendamento` (confirmar,
+cancelar, falta), `remarcar_agendamento`, `concluir_atendimento`, `registrar_pagamento_pendente` e
+`registrar_despesa` (escrita; Claude e ChatGPT pedem confirmação
 antes de executar). As escritas usam as mesmas regras das telas (`agenda-core.ts`,
-`clientes-core.ts`, `despesas-core.ts`): expediente, dias de funcionamento, conflito de horário e
+`clientes-core.ts`, `atendimentos-core.ts`, `despesas-core.ts`): expediente, dias de funcionamento, conflito de horário e
 transições de status.

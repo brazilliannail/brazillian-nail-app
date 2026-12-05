@@ -62,7 +62,7 @@ export function metadadosRecurso(origem: string) {
   return {
     resource: urls.resource,
     authorization_servers: [urls.issuer],
-    scopes_supported: [MCP_ESCOPO],
+    scopes_supported: [MCP_ESCOPO, "offline_access"],
     bearer_methods_supported: ["header"],
     resource_name: "Brazillian Nail",
   };
@@ -79,7 +79,8 @@ export function metadadosServidorAutorizacao(origem: string) {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [MCP_ESCOPO],
+    // offline_access: Claude/ChatGPT pedem token de renovação e não precisam abrir o login de novo.
+    scopes_supported: [MCP_ESCOPO, "offline_access"],
   };
 }
 
@@ -206,9 +207,12 @@ export async function trocarCodigo(
 }
 
 export async function emitirTokens(chave: string, origem: string, clientId: string) {
+  return emitirTokensParaCid(chave, origem, hashCurto(clientId));
+}
+
+async function emitirTokensParaCid(chave: string, origem: string, cid: string) {
   const segredo = segredoAssinatura(chave);
   const { resource } = urlsMcp(origem);
-  const cid = hashCurto(clientId);
   const accessToken = await new SignJWT({ typ: "access", scope: MCP_ESCOPO, cid })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(origem)
@@ -233,7 +237,12 @@ export async function emitirTokens(chave: string, origem: string, clientId: stri
   };
 }
 
-export async function validarRefreshToken(chave: string, origem: string, refreshToken: string, clientId: string) {
+/**
+ * Renova os tokens (com rotação: um novo token de renovação de 90 dias a cada uso). Se o cliente
+ * não reenviar o client_id na renovação, vale o cliente gravado no próprio token assinado; se
+ * reenviar, ele precisa bater. Devolve null quando o token não é válido (resposta invalid_grant).
+ */
+export async function renovarTokens(chave: string, origem: string, refreshToken: string, clientId?: string) {
   try {
     const { payload } = await jwtVerify(refreshToken, segredoAssinatura(chave), {
       issuer: origem,
@@ -241,9 +250,24 @@ export async function validarRefreshToken(chave: string, origem: string, refresh
       algorithms: ["HS256"],
       requiredClaims: ["exp"],
     });
-    return payload.typ === "refresh" && payload.cid === hashCurto(clientId);
+    if (payload.typ !== "refresh" || typeof payload.cid !== "string") return null;
+    if (clientId && payload.cid !== hashCurto(clientId)) return null;
+    return emitirTokensParaCid(chave, origem, payload.cid);
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/** client_id enviado no corpo ou, por clientes que usam client_secret_basic, no cabeçalho Basic. */
+export function clientIdDaRequisicao(request: Request, corpo: Record<string, string>) {
+  if (corpo.client_id) return corpo.client_id;
+  const basic = /^Basic\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!basic) return "";
+  try {
+    const [id] = Buffer.from(basic, "base64").toString("utf8").split(":");
+    return decodeURIComponent(id ?? "");
+  } catch {
+    return "";
   }
 }
 

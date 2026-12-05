@@ -1,11 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { consultarAgendaDoDia, consultarHorariosLivres } from "@/lib/agenda-consultas";
 import { atualizarStatusAgendamento, criarAgendamento, reagendarAgendamento } from "@/lib/agenda-core";
 import { criarCliente } from "@/lib/clientes-core";
 import { formatMinutesAsTime, isoToMMDDYYYY } from "@/lib/date";
+import { registrarFerramentasGestao } from "@/lib/mcp-gestao";
+import { dataLocal, escrita, executar, horario, invalidarCache, leitura, minutos, resumoAgendamento } from "@/lib/mcp-util";
 import { prisma } from "@/lib/db";
 import { criarDespesaAvulsa, FORMAS_PAGAMENTO_VALIDAS } from "@/lib/despesas-core";
 import { CATEGORIAS_DESPESA, type CategoriaDespesa } from "@/lib/despesas-mock";
@@ -22,67 +23,6 @@ import {
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const dataLocal = z.iso.date().describe("Data no fuso do salão (America/New_York), em AAAA-MM-DD.");
-const leitura = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-
-function resultado(dados: object) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(dados) }], structuredContent: dados as Record<string, unknown> };
-}
-
-const horario = z
-  .string()
-  .regex(/^([01]?\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24h), ex.: 14:30.")
-  .describe("Horário de 24h, HH:MM. Ex.: 14:30 para 2:30 PM.");
-
-function minutos(hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-}
-
-function invalidarCache() {
-  try {
-    revalidatePath("/", "layout");
-  } catch {
-    // Fora do runtime do Next (ex.: testes) não há cache para invalidar.
-  }
-}
-
-async function resumoAgendamento(id: string) {
-  const a = await prisma.agendamento.findUniqueOrThrow({
-    where: { id },
-    select: {
-      id: true, data: true, inicioMin: true, fimMin: true, status: true, valorEstimado: true,
-      cliente: { select: { nome: true, nomePreferencia: true } },
-      servico: { select: { nomePt: true } },
-    },
-  });
-  return {
-    id: a.id,
-    data: a.data,
-    inicio: formatMinutesAsTime(a.inicioMin),
-    fim: formatMinutesAsTime(a.fimMin),
-    status: a.status,
-    cliente: a.cliente.nomePreferencia || a.cliente.nome,
-    servico: a.servico?.nomePt ?? null,
-    valorEstimado: a.valorEstimado,
-  };
-}
-
-const escrita = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
-
-function erro(e: unknown) {
-  const mensagem = e instanceof Error ? e.message : "Erro inesperado ao consultar o Brazillian Nail.";
-  return { content: [{ type: "text" as const, text: mensagem }], isError: true };
-}
-
-async function executar(fn: () => Promise<object>) {
-  try {
-    return resultado(await fn());
-  } catch (e) {
-    return erro(e);
-  }
-}
-
 function criarServidor() {
   const hoje = hojeNoSalao();
   const server = new McpServer(
@@ -94,7 +34,8 @@ function criarServidor() {
         "Valores em dólar (USD). Responda em português, de forma curta, boa para ser lida em voz alta. " +
         "Antes de qualquer ação que grava dados (cliente, agendamento, status, despesa), confirme os detalhes com a usuária. " +
         "Para agendar, use buscar_cliente e listar_servicos para obter os ids; se a cliente não existir, ofereça cadastrar. " +
-        "Para confirmar, cancelar ou remarcar, use consultar_agenda_do_dia para achar o id do agendamento.",
+        "Para confirmar, cancelar, remarcar, editar ou concluir, use consultar_agenda_do_dia para achar o id do agendamento. " +
+        "Nunca exclua clientes: use alterar_status_cliente para desativar, só depois da confirmação explícita da usuária.",
     },
   );
 
@@ -213,7 +154,7 @@ function criarServidor() {
         formaPagamento: z.enum(FORMAS_PAGAMENTO_VALIDAS as [string, ...string[]]).optional(),
         observacoes: z.string().max(1000).optional().describe("Ex.: número do pedido."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: escrita,
     },
     ({ descricao, valor, data, categoria, jaPaga, formaPagamento, observacoes }) =>
       executar(async () => {
@@ -221,12 +162,7 @@ function criarServidor() {
           { descricao, categoria, valorTotal: valor, data, observacoesPt: observacoes ?? "" },
           jaPaga ? { dataPagamento: data, formaPagamento: formaPagamento ?? null } : undefined,
         );
-        try {
-          revalidatePath("/despesas");
-          revalidatePath("/financeiro");
-        } catch {
-          // Fora do runtime do Next (ex.: testes) não há cache para invalidar.
-        }
+        invalidarCache();
         return { registrada: true, id: despesa.id, descricao: despesa.descricao, valor, data, categoria, status: jaPaga ? "pago" : "pendente" };
       }),
   );
@@ -381,6 +317,8 @@ function criarServidor() {
         return { remarcado: true, agendamento: await resumoAgendamento(agendamentoId) };
       }),
   );
+
+  registrarFerramentasGestao(server);
 
   return server;
 }
