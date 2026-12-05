@@ -3,7 +3,10 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { consultarAgendaDoDia, consultarHorariosLivres } from "@/lib/agenda-consultas";
-import { formatMinutesAsTime } from "@/lib/date";
+import { atualizarStatusAgendamento, criarAgendamento, reagendarAgendamento } from "@/lib/agenda-core";
+import { criarCliente } from "@/lib/clientes-core";
+import { formatMinutesAsTime, isoToMMDDYYYY } from "@/lib/date";
+import { prisma } from "@/lib/db";
 import { criarDespesaAvulsa, FORMAS_PAGAMENTO_VALIDAS } from "@/lib/despesas-core";
 import { CATEGORIAS_DESPESA, type CategoriaDespesa } from "@/lib/despesas-mock";
 import { buscarClientes, despesasDoPeriodo, FUSO_SALAO, hojeNoSalao, relatorioDoPeriodo, valoresPendentes } from "@/lib/mcp-consultas";
@@ -25,6 +28,47 @@ const leitura = { readOnlyHint: true, destructiveHint: false, openWorldHint: fal
 function resultado(dados: object) {
   return { content: [{ type: "text" as const, text: JSON.stringify(dados) }], structuredContent: dados as Record<string, unknown> };
 }
+
+const horario = z
+  .string()
+  .regex(/^([01]?\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24h), ex.: 14:30.")
+  .describe("Horário de 24h, HH:MM. Ex.: 14:30 para 2:30 PM.");
+
+function minutos(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function invalidarCache() {
+  try {
+    revalidatePath("/", "layout");
+  } catch {
+    // Fora do runtime do Next (ex.: testes) não há cache para invalidar.
+  }
+}
+
+async function resumoAgendamento(id: string) {
+  const a = await prisma.agendamento.findUniqueOrThrow({
+    where: { id },
+    select: {
+      id: true, data: true, inicioMin: true, fimMin: true, status: true, valorEstimado: true,
+      cliente: { select: { nome: true, nomePreferencia: true } },
+      servico: { select: { nomePt: true } },
+    },
+  });
+  return {
+    id: a.id,
+    data: a.data,
+    inicio: formatMinutesAsTime(a.inicioMin),
+    fim: formatMinutesAsTime(a.fimMin),
+    status: a.status,
+    cliente: a.cliente.nomePreferencia || a.cliente.nome,
+    servico: a.servico?.nomePt ?? null,
+    valorEstimado: a.valorEstimado,
+  };
+}
+
+const escrita = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 
 function erro(e: unknown) {
   const mensagem = e instanceof Error ? e.message : "Erro inesperado ao consultar o Brazillian Nail.";
@@ -48,7 +92,9 @@ function criarServidor() {
         `Sistema de gestão do salão Brazillian Nail. Hoje é ${hoje.diaDaSemana}, ${hoje.data} (fuso ${FUSO_SALAO}). ` +
         "Converta 'hoje', 'amanhã', 'esta semana' etc. para datas AAAA-MM-DD nesse fuso (semana de segunda a domingo). " +
         "Valores em dólar (USD). Responda em português, de forma curta, boa para ser lida em voz alta. " +
-        "Antes de registrar uma despesa, confirme com a usuária descrição, valor, data e categoria.",
+        "Antes de qualquer ação que grava dados (cliente, agendamento, status, despesa), confirme os detalhes com a usuária. " +
+        "Para agendar, use buscar_cliente e listar_servicos para obter os ids; se a cliente não existir, ofereça cadastrar. " +
+        "Para confirmar, cancelar ou remarcar, use consultar_agenda_do_dia para achar o id do agendamento.",
     },
   );
 
@@ -182,6 +228,157 @@ function criarServidor() {
           // Fora do runtime do Next (ex.: testes) não há cache para invalidar.
         }
         return { registrada: true, id: despesa.id, descricao: despesa.descricao, valor, data, categoria, status: jaPaga ? "pago" : "pendente" };
+      }),
+  );
+
+  server.registerTool(
+    "listar_servicos",
+    {
+      title: "Listar serviços",
+      description: "Lista os serviços ativos do salão com id, preço padrão e duração (minutos).",
+      inputSchema: {},
+      annotations: leitura,
+    },
+    () =>
+      executar(async () => {
+        const servicos = await prisma.servico.findMany({
+          where: { status: "ativo" },
+          orderBy: { nomePt: "asc" },
+          select: { id: true, nomePt: true, categoria: true, precoPadrao: true, precoVariavel: true, duracaoPadraoMin: true },
+        });
+        return { total: servicos.length, moeda: "USD", servicos };
+      }),
+  );
+
+  server.registerTool(
+    "cadastrar_cliente",
+    {
+      title: "Cadastrar cliente",
+      description: "Cadastra uma cliente nova. Antes, use buscar_cliente para evitar duplicidade.",
+      inputSchema: {
+        nome: z.string().trim().min(1).max(120).describe("Nome completo."),
+        nomePreferencia: z.string().trim().max(60).optional().describe("Como gosta de ser chamada."),
+        telefone: z.string().trim().max(30).optional().describe("Telefone com DDD/código do país."),
+        canalPreferido: z.enum(["whatsapp", "sms", "ambos"]).default("whatsapp"),
+        idioma: z.enum(["pt", "en", "bilingue"]).default("pt"),
+        observacoes: z.string().max(1000).optional(),
+      },
+      annotations: escrita,
+    },
+    ({ nome, nomePreferencia, telefone, canalPreferido, idioma, observacoes }) =>
+      executar(async () => {
+        const cliente = await criarCliente({
+          nome,
+          nomePreferencia: nomePreferencia || null,
+          contatoPrincipal: telefone
+            ? { nomeContato: nome, telefone, relacao: "propria", idioma, canalPreferido, receberLembretes: true }
+            : null,
+          contatoSecundario: null,
+          status: "ativa",
+          ultimoAtendimento: "",
+          proximoAgendamento: null,
+          observacoesPt: observacoes ?? "",
+          observacoesEn: "",
+          avisosImportantesPt: [],
+          avisosImportantesEn: [],
+          valorPendente: 0,
+          historico: [],
+        });
+        invalidarCache();
+        return { cadastrada: true, id: cliente.id, nome: cliente.nome, telefone: cliente.contatoPrincipal?.telefone ?? null };
+      }),
+  );
+
+  server.registerTool(
+    "criar_agendamento",
+    {
+      title: "Criar agendamento",
+      description:
+        "Cria um agendamento (status aguardando). Respeita expediente, dias de funcionamento e conflito de horário. " +
+        "Sem horário de fim, usa a duração do serviço (ou a padrão do salão). Sem valor, usa o preço padrão do serviço.",
+      inputSchema: {
+        clienteId: z.string().trim().min(1).describe("Id da cliente (de buscar_cliente)."),
+        servicoId: z.string().trim().min(1).optional().describe("Id do serviço (de listar_servicos)."),
+        data: dataLocal,
+        inicio: horario,
+        fim: horario.optional(),
+        valorEstimado: z.number().min(0).max(100000).optional(),
+        observacoes: z.string().max(1000).optional(),
+      },
+      annotations: escrita,
+    },
+    ({ clienteId, servicoId, data, inicio, fim, valorEstimado, observacoes }) =>
+      executar(async () => {
+        const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { id: true } });
+        if (!cliente) throw new Error("Cliente não encontrada. Use buscar_cliente para obter o id.");
+        const servico = servicoId
+          ? await prisma.servico.findUnique({ where: { id: servicoId }, select: { precoPadrao: true, duracaoPadraoMin: true } })
+          : null;
+        if (servicoId && !servico) throw new Error("Serviço não encontrado. Use listar_servicos para obter o id.");
+        const config = await prisma.configuracao.findFirst({ select: { agendaDuracaoPadraoMin: true } });
+        const inicioMin = minutos(inicio);
+        const fimMin = fim ? minutos(fim) : inicioMin + (servico?.duracaoPadraoMin ?? config?.agendaDuracaoPadraoMin ?? 60);
+        const criado = await criarAgendamento({
+          clienteId,
+          servicoId: servicoId ?? null,
+          status: "aguardando",
+          data: isoToMMDDYYYY(data),
+          inicioMin,
+          fimMin,
+          valorEstimado: valorEstimado ?? servico?.precoPadrao ?? null,
+          observacoesPt: observacoes ?? "",
+          observacoesEn: "",
+        });
+        invalidarCache();
+        return { criado: true, agendamento: await resumoAgendamento(criado.id) };
+      }),
+  );
+
+  server.registerTool(
+    "alterar_status_agendamento",
+    {
+      title: "Confirmar, cancelar ou marcar falta",
+      description:
+        "Muda o status de um agendamento: confirmado (cliente confirmou), cancelado, ou naoCompareceu (falta). " +
+        "Só vale para agendamentos aguardando ou confirmados.",
+      inputSchema: {
+        agendamentoId: z.string().trim().min(1).describe("Id do agendamento (ex.: AGD-000041)."),
+        status: z.enum(["confirmado", "cancelado", "naoCompareceu"]),
+      },
+      annotations: escrita,
+    },
+    ({ agendamentoId, status }) =>
+      executar(async () => {
+        await atualizarStatusAgendamento(agendamentoId, status);
+        invalidarCache();
+        return { alterado: true, agendamento: await resumoAgendamento(agendamentoId) };
+      }),
+  );
+
+  server.registerTool(
+    "remarcar_agendamento",
+    {
+      title: "Remarcar agendamento",
+      description:
+        "Muda data e horário de um agendamento (aguardando, confirmado ou cancelado). Volta para 'aguardando' até a cliente confirmar. " +
+        "Sem horário de fim, mantém a mesma duração.",
+      inputSchema: {
+        agendamentoId: z.string().trim().min(1),
+        novaData: dataLocal,
+        novoInicio: horario,
+        novoFim: horario.optional(),
+      },
+      annotations: escrita,
+    },
+    ({ agendamentoId, novaData, novoInicio, novoFim }) =>
+      executar(async () => {
+        const atual = await prisma.agendamento.findUnique({ where: { id: agendamentoId }, select: { inicioMin: true, fimMin: true } });
+        if (!atual) throw new Error("Agendamento não encontrado.");
+        const inicioMin = minutos(novoInicio);
+        const fimMin = novoFim ? minutos(novoFim) : inicioMin + (atual.fimMin - atual.inicioMin);
+        await reagendarAgendamento(agendamentoId, isoToMMDDYYYY(novaData), inicioMin, fimMin);
+        invalidarCache();
+        return { remarcado: true, agendamento: await resumoAgendamento(agendamentoId) };
       }),
   );
 

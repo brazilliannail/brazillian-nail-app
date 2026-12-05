@@ -107,8 +107,9 @@ it("fluxo OAuth completo: chave errada recusa, chave certa libera as ferramentas
 
   const lista = await (await rpc("tools/list", {}, tokens.access_token)).json();
   expect(lista.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
-    "buscar_cliente", "consultar_agenda_do_dia", "listar_despesas", "listar_horarios_livres",
-    "listar_valores_pendentes", "registrar_despesa", "relatorio_do_periodo",
+    "alterar_status_agendamento", "buscar_cliente", "cadastrar_cliente", "consultar_agenda_do_dia", "criar_agendamento",
+    "listar_despesas", "listar_horarios_livres", "listar_servicos", "listar_valores_pendentes", "registrar_despesa",
+    "relatorio_do_periodo", "remarcar_agendamento",
   ]);
 
   const renovado = await (await trocar({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id })).json();
@@ -126,6 +127,53 @@ it("aceita retorno loopback em qualquer porta e recusa URL de retorno não regis
   const outra = await conectar("https://atacante.example/cb", 400);
   const resp = await outra.enviar(CHAVE);
   expect(resp.status).toBe(400);
+});
+
+async function tokenDeAcesso() {
+  const { client_id, verifier, enviar } = await conectar();
+  const code = new URL((await enviar(CHAVE)).headers.get("Location")!).searchParams.get("code")!;
+  const { access_token } = await (await token(new Request(`${ORIGEM}/api/mcp/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "authorization_code", code, client_id, redirect_uri: CALLBACK, code_verifier: verifier }),
+  }))).json();
+  return access_token as string;
+}
+
+it("cadastra cliente, agenda, confirma, bloqueia conflito, remarca e cancela", async () => {
+  const access_token = await tokenDeAcesso();
+  const chamar = async (name: string, args: object) => (await (await rpc("tools/call", { name, arguments: args }, access_token)).json()).result;
+
+  await prisma.servico.create({
+    data: { id: "SRV-009901", numeroSequencial: 9901, nomePt: "Pé e mão", categoria: "manicure", precoPadrao: 55, duracaoPadraoMin: 90 },
+  });
+  const servicos = (await chamar("listar_servicos", {})).structuredContent.servicos;
+  expect(servicos).toEqual(expect.arrayContaining([expect.objectContaining({ id: "SRV-009901", duracaoPadraoMin: 90 })]));
+
+  const cliente = (await chamar("cadastrar_cliente", { nome: "Joana Teste MCP", telefone: "+1 407 555 0101" })).structuredContent;
+  expect(cliente).toMatchObject({ cadastrada: true, nome: "Joana Teste MCP", telefone: "+1 407 555 0101" });
+  expect((await chamar("buscar_cliente", { nome: "Joana Teste" })).structuredContent.total).toBe(1);
+  expect((await chamar("cadastrar_cliente", { nome: "Sem fone", telefone: "12" })).isError).toBe(true);
+
+  const data = "2028-03-07";
+  const criado = (await chamar("criar_agendamento", { clienteId: cliente.id, servicoId: "SRV-009901", data, inicio: "10:00" })).structuredContent;
+  expect(criado.agendamento).toMatchObject({ status: "aguardando", inicio: "10:00 AM", fim: "11:30 AM", servico: "Pé e mão", valorEstimado: 55 });
+  const id = criado.agendamento.id;
+
+  const conflito = await chamar("criar_agendamento", { clienteId: cliente.id, data, inicio: "11:00", fim: "12:00" });
+  expect(conflito.isError).toBe(true);
+  expect(conflito.content[0].text).toContain("Já existe um agendamento");
+  expect((await chamar("criar_agendamento", { clienteId: cliente.id, data, inicio: "06:00", fim: "07:00" })).isError).toBe(true);
+  expect((await chamar("criar_agendamento", { clienteId: "CLI-999999", data, inicio: "13:00" })).isError).toBe(true);
+
+  expect((await chamar("alterar_status_agendamento", { agendamentoId: id, status: "confirmado" })).structuredContent.agendamento.status).toBe("confirmado");
+
+  const remarcado = (await chamar("remarcar_agendamento", { agendamentoId: id, novaData: "2028-03-08", novoInicio: "14:00" })).structuredContent;
+  expect(remarcado.agendamento).toMatchObject({ data: "2028-03-08", inicio: "2:00 PM", fim: "3:30 PM", status: "aguardando" });
+
+  expect((await chamar("alterar_status_agendamento", { agendamentoId: id, status: "cancelado" })).structuredContent.agendamento.status).toBe("cancelado");
+  expect((await chamar("alterar_status_agendamento", { agendamentoId: id, status: "confirmado" })).isError).toBe(true);
+  expect((await chamar("consultar_agenda_do_dia", { data: "2028-03-08" })).structuredContent.total).toBe(0);
 });
 
 it("ferramentas consultam agenda e relatório e registram despesa paga", async () => {
