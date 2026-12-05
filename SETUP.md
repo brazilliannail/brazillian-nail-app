@@ -152,5 +152,9 @@ tabelas novas: tudo é assinado com a chave abaixo.
 Para revogar todos os acessos, troque o valor de `MCP_CHAVE_ACESSO` e faça novo deploy.
 
 Ferramentas: `consultar_agenda_do_dia`, `listar_horarios_livres`, `relatorio_do_periodo`,
-`listar_valores_pendentes`, `buscar_cliente`, `listar_despesas` (leitura) e
-`registrar_despesa` (escrita; Claude e ChatGPT pedem confirmação antes de executar).
+`listar_valores_pendentes`, `buscar_cliente`, `listar_servicos`, `listar_despesas` (leitura) e
+`cadastrar_cliente`, `criar_agendamento`, `alterar_status_agendamento` (confirmar, cancelar,
+falta), `remarcar_agendamento` e `registrar_despesa` (escrita; Claude e ChatGPT pedem confirmação
+antes de executar). As escritas usam as mesmas regras das telas (`agenda-core.ts`,
+`clientes-core.ts`, `despesas-core.ts`): expediente, dias de funcionamento, conflito de horário e
+transições de status.
