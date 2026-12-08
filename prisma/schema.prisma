@@ -56,6 +56,12 @@ model Contato {
   idioma           String   @default("pt")
   canalPreferido   String   @default("whatsapp") @map("canal_preferido")
   receberLembretes Boolean  @default(true) @map("receber_lembretes")
+  // Consentimento por canal para envios automáticos (WhatsApp/SMS) e descadastro (STOP/PARAR).
+  consentimentoWhatsapp     Boolean   @default(false) @map("consentimento_whatsapp")
+  consentimentoSms          Boolean   @default(false) @map("consentimento_sms")
+  consentimentoRegistradoEm DateTime? @map("consentimento_registrado_em")
+  consentimentoOrigem       String?   @map("consentimento_origem")
+  descadastradoEm           DateTime? @map("descadastrado_em")
   criadoEm         DateTime @default(now()) @map("criado_em")
 
   cliente      Cliente       @relation(fields: [clienteId], references: [id], onDelete: Cascade)
@@ -115,6 +121,7 @@ model Agendamento {
   atendimentosProximo Atendimento[] @relation("AgendamentoProximo")
   lembrete            Lembrete?
   retornosAgendados   RetornoAgendado[]
+  mensagensLog        MensagemLog[]
 
   @@index([data, inicioMin])
   @@index([clienteId])
@@ -293,6 +300,11 @@ model Configuracao {
   financeiroMostrarValoresPendentes  Boolean  @default(true) @map("financeiro_mostrar_valores_pendentes")
   segurancaEmailPrincipal            String   @map("seguranca_email_principal")
   segurancaSessaoExpiracaoMin        Int      @default(30) @map("seguranca_sessao_expiracao_min")
+  // Mensageria: "desligado" (nada sai), "teste" (só números da lista) ou "producao".
+  mensageriaModo                     String   @default("desligado") @map("mensageria_modo")
+  mensageriaLimiteMensalCentavos     Int      @default(1000) @map("mensageria_limite_mensal_centavos")
+  mensageriaAlertaPercentual         Int      @default(80) @map("mensageria_alerta_percentual")
+  mensageriaNumerosTeste             String   @default("[]") @map("mensageria_numeros_teste")
   atualizadoEm                       DateTime @default(now()) @map("atualizado_em")
 
   @@map("configuracoes")
@@ -368,19 +380,52 @@ model MensagemLog {
   clienteId      String    @map("cliente_id")
   contatoId      String    @map("contato_id")
   lembreteId     String?   @map("lembrete_id")
+  agendamentoId  String?   @map("agendamento_id")
   canal          String
   idioma         String
   textoPreparado String    @map("texto_preparado")
   statusMensagem String    @default("preparada") @map("status_mensagem")
+  // "manual" (link wa.me/sms), "lembrete_dia_anterior", "confirmacao_agendamento", etc.
+  tipo           String    @default("manual")
+  direcao        String    @default("saida")
+  provedor       String?
+  idExterno      String?   @unique @map("id_externo")
+  // Chave de não duplicação: a mesma chave nunca gera dois envios.
+  chaveEnvio     String?   @unique @map("chave_envio")
+  erro           String?
+  segmentos      Int?
+  // Custos em milionésimos de dólar (US$ 0,0034 = 3400), sem erro de ponto flutuante.
+  custoEstimadoMicro Int   @default(0) @map("custo_estimado_micro")
+  custoRealMicro Int?      @map("custo_real_micro")
   preparadoEm    DateTime  @default(now()) @map("preparado_em")
   confirmadoEm   DateTime? @map("confirmado_em")
+  enviadoEm      DateTime? @map("enviado_em")
+  entregueEm     DateTime? @map("entregue_em")
+  lidoEm         DateTime? @map("lido_em")
+  atualizadoEm   DateTime? @map("atualizado_em")
 
-  cliente  Cliente   @relation(fields: [clienteId], references: [id], onDelete: Restrict)
-  contato  Contato   @relation(fields: [contatoId], references: [id], onDelete: Restrict)
-  lembrete Lembrete? @relation(fields: [lembreteId], references: [id], onDelete: SetNull)
+  cliente     Cliente      @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  contato     Contato      @relation(fields: [contatoId], references: [id], onDelete: Restrict)
+  lembrete    Lembrete?    @relation(fields: [lembreteId], references: [id], onDelete: SetNull)
+  agendamento Agendamento? @relation(fields: [agendamentoId], references: [id], onDelete: SetNull)
 
   @@index([clienteId])
+  @@index([contatoId])
+  @@index([agendamentoId])
   @@index([statusMensagem])
   @@index([preparadoEm])
   @@map("mensagens_log")
+}
+
+/// Automações de mensagem (todas nascem desligadas). Textos com {nome}, {data}, {horario},
+/// {servico}, {endereco}; no WhatsApp o texto oficial é o template aprovado pela Meta.
+model AutomacaoMensagem {
+  tipo             String   @id
+  ativo            Boolean  @default(false)
+  textoPt          String   @map("texto_pt")
+  textoEn          String   @map("texto_en")
+  templateWhatsapp String   @map("template_whatsapp")
+  atualizadoEm     DateTime @default(now()) @updatedAt @map("atualizado_em")
+
+  @@map("automacoes_mensagem")
 }

@@ -107,10 +107,12 @@ it("fluxo OAuth completo: chave errada recusa, chave certa libera as ferramentas
 
   const lista = await (await rpc("tools/list", {}, tokens.access_token)).json();
   expect(lista.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
-    "alterar_status_agendamento", "alterar_status_cliente", "buscar_cliente", "cadastrar_cliente", "concluir_atendimento",
-    "consultar_agenda_do_dia", "criar_agendamento", "editar_agendamento", "editar_cliente", "listar_despesas",
-    "listar_horarios_livres", "listar_servicos", "listar_valores_pendentes", "registrar_despesa", "registrar_pagamento_pendente",
-    "relatorio_do_periodo", "remarcar_agendamento",
+    "alterar_status_agendamento", "alterar_status_cliente", "aniversariantes_com_links", "buscar_cliente", "cadastrar_cliente",
+    "concluir_atendimento", "consultar_agenda_do_dia", "criar_agendamento", "editar_agendamento", "editar_cliente",
+    "enviar_lembrete", "enviar_mensagem_personalizada", "listar_aniversariantes", "listar_despesas",
+    "listar_horarios_livres", "listar_servicos", "listar_valores_pendentes", "preparar_link_whatsapp",
+    "preparar_mensagem_aniversario", "registrar_despesa", "registrar_pagamento_pendente",
+    "relatorio_do_periodo", "remarcar_agendamento", "resumo_mensagens",
   ]);
 
   const renovado = await (await trocar({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id })).json();
