@@ -1,6 +1,6 @@
 import type { StatusKey } from "@/lib/mock-data";
 
-export const SLOT_MIN = 30;
+export const SLOT_MIN = 15;
 
 export type AgendaAppointment = {
   id: string;
@@ -26,17 +26,18 @@ export function formatAgendamentoId(numero: number) {
  * do expediente real, gravado em Configurações). */
 export function buildTimeBoundaries(inicioMin: number, fimMin: number): number[] {
   const boundaries: number[] = [];
-  for (let min = inicioMin; min <= fimMin; min += SLOT_MIN) {
+  for (let min = inicioMin; min < fimMin; min += SLOT_MIN) {
     boundaries.push(min);
   }
+  if (fimMin >= inicioMin) boundaries.push(fimMin);
   return boundaries;
 }
 
 export function computeResumoDia(appointments: AgendaAppointment[], inicioMin: number, fimMin: number) {
-  const totalSlots = (fimMin - inicioMin) / SLOT_MIN;
+  const totalSlots = Math.max(0, Math.floor((fimMin - inicioMin) / SLOT_MIN));
   let occupiedSlots = 0;
 
-  for (let slotStart = inicioMin; slotStart < fimMin; slotStart += SLOT_MIN) {
+  for (let slotStart = inicioMin; slotStart + SLOT_MIN <= fimMin; slotStart += SLOT_MIN) {
     const slotEnd = slotStart + SLOT_MIN;
     const occupied = appointments.some((apt) => apt.inicioMin < slotEnd && apt.fimMin > slotStart);
     if (occupied) occupiedSlots += 1;

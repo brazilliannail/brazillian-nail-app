@@ -394,18 +394,18 @@ describe("agenda (agenda-actions + agenda-repo)", () => {
       servicoId: null,
       status: "aguardando",
       data: dataOriginal,
-      inicioMin: 9 * 60,
-      fimMin: 10 * 60,
+      inicioMin: 9 * 60 + 15,
+      fimMin: 10 * 60 + 15,
       valorEstimado: null,
       observacoesPt: "",
       observacoesEn: "",
     });
 
-    const reagendado = await reagendarAgendamentoAction(criado.id, novaData, 14 * 60, 15 * 60);
+    const reagendado = await reagendarAgendamentoAction(criado.id, novaData, 14 * 60 + 45, 15 * 60 + 45);
 
     expect(reagendado.data).toBe(novaData);
-    expect(reagendado.inicioMin).toBe(14 * 60);
-    expect(reagendado.fimMin).toBe(15 * 60);
+    expect(reagendado.inicioMin).toBe(14 * 60 + 45);
+    expect(reagendado.fimMin).toBe(15 * 60 + 45);
   });
 
   it("reagendar um agendamento confirmado exige nova confirmação", async () => {

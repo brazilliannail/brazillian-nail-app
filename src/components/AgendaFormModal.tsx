@@ -35,6 +35,7 @@ export function AgendaFormModal({ modo, agendamento, dataPadrao, clienteIdPadrao
 
   const expediente = useMemo(() => expedienteDeConfiguracoes(configuracoes.agenda), [configuracoes.agenda]);
 
+  const fimInicialMin = Math.min(expediente.inicioMin + SLOT_MIN, expediente.fimMin);
   const clienteInicial = agendamento?.clienteId ?? clienteIdPadrao ?? "";
   const [clienteId, setClienteId] = useState(clienteInicial);
   const [servicoId, setServicoId] = useState(agendamento?.servicoId ?? "");
@@ -42,7 +43,7 @@ export function AgendaFormModal({ modo, agendamento, dataPadrao, clienteIdPadrao
     agendamento ? formatDateISO(parseDateMMDDYYYY(agendamento.data)) : formatDateISO(dataPadrao),
   );
   const [inicioMin, setInicioMin] = useState(agendamento?.inicioMin ?? expediente.inicioMin);
-  const [fimMin, setFimMin] = useState(agendamento?.fimMin ?? expediente.inicioMin + SLOT_MIN);
+  const [fimMin, setFimMin] = useState(agendamento?.fimMin ?? fimInicialMin);
   const [valorEstimado, setValorEstimado] = useState(
     agendamento?.valorEstimado !== null && agendamento?.valorEstimado !== undefined ? String(agendamento.valorEstimado) : "",
   );
@@ -60,17 +61,20 @@ export function AgendaFormModal({ modo, agendamento, dataPadrao, clienteIdPadrao
   );
   const opcoesServico = servicos.filter((servico) => servico.status === "ativo" || servico.id === agendamento?.servicoId);
   const opcoesServicoOrdenadas = useMemo(() => ordenarPorTexto(opcoesServico, (servico) => servico.nome), [opcoesServico]);
-  const horariosInicio = buildTimeBoundaries(expediente.inicioMin, expediente.fimMin).filter((min) => min < expediente.fimMin);
-  const horariosFim = buildTimeBoundaries(expediente.inicioMin, expediente.fimMin).filter(
-    (min) => min > inicioMin && min <= expediente.fimMin,
-  );
+  const limites = buildTimeBoundaries(expediente.inicioMin, expediente.fimMin);
+  const horariosInicio = [...new Set([...limites, inicioMin])]
+    .filter((min) => min >= expediente.inicioMin && min < expediente.fimMin)
+    .sort((a, b) => a - b);
+  const horariosFim = [...new Set([...limites, fimMin])]
+    .filter((min) => min > inicioMin && min <= expediente.fimMin)
+    .sort((a, b) => a - b);
 
   const houveAlteracoes =
     clienteId !== clienteInicial ||
     servicoId !== (agendamento?.servicoId ?? "") ||
     dataIso !== (agendamento ? formatDateISO(parseDateMMDDYYYY(agendamento.data)) : formatDateISO(dataPadrao)) ||
     inicioMin !== (agendamento?.inicioMin ?? expediente.inicioMin) ||
-    fimMin !== (agendamento?.fimMin ?? expediente.inicioMin + SLOT_MIN) ||
+    fimMin !== (agendamento?.fimMin ?? fimInicialMin) ||
     valorEstimado !==
       (agendamento?.valorEstimado !== null && agendamento?.valorEstimado !== undefined ? String(agendamento.valorEstimado) : "") ||
     observacoesPt !== (agendamento?.observacoesPt ?? "") ||
@@ -119,7 +123,7 @@ export function AgendaFormModal({ modo, agendamento, dataPadrao, clienteIdPadrao
       status: "aguardando",
       data: "",
       inicioMin: expediente.inicioMin,
-      fimMin: expediente.inicioMin + SLOT_MIN,
+      fimMin: fimInicialMin,
       valorEstimado: null,
       observacoesPt: "",
       observacoesEn: "",

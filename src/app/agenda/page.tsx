@@ -88,7 +88,7 @@ export default function AgendaPage() {
 
   const dataSelecionada = formatDateMMDDYYYY(selectedDate);
   const agendaDoDia = useMemo(
-    () => agendamentos.filter((apt) => apt.data === dataSelecionada),
+    () => agendamentos.filter((apt) => apt.data === dataSelecionada && apt.status !== "cancelado"),
     [agendamentos, dataSelecionada],
   );
 

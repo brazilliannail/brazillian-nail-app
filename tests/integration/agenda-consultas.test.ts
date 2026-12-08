@@ -23,7 +23,10 @@ it("consulta a agenda e calcula disponibilidade com a duração pedida e o horá
   expect(await consultarAgendaDoDia(data, "Joana")).toEqual([]);
 
   const disponibilidade = await consultarHorariosLivres(data, 60, new Date("2027-06-01T13:01:00Z"));
-  expect(disponibilidade.horarios[0]).toEqual({ inicioMin: 660, fimMin: 720 });
+  expect(disponibilidade.horarios.slice(0, 2)).toEqual([
+    { inicioMin: 660, fimMin: 720 },
+    { inicioMin: 675, fimMin: 735 },
+  ]);
   await prisma.configuracao.updateMany({ data: { agendaDiasFuncionamento: JSON.stringify(["seg", "ter", "qua", "qui", "sex", "sab"]) } });
   expect(await consultarHorariosLivres("2027-06-06", 60, new Date("2027-06-01T13:01:00Z")))
     .toMatchObject({ diaDeFuncionamento: false, horarios: [] });

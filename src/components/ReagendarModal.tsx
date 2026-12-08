@@ -30,9 +30,10 @@ export function ReagendarModal({ appointment, verificarConflito, onSave, onClose
   const [inicioMin, setInicioMin] = useState(appointment.inicioMin);
   const [conflito, setConflito] = useState(false);
 
-  const horariosDisponiveis = buildTimeBoundaries(expediente.inicioMin, expediente.fimMin).filter(
-    (min) => min >= expediente.inicioMin && min + duracaoMin <= expediente.fimMin,
-  );
+  const limites = buildTimeBoundaries(expediente.inicioMin, expediente.fimMin);
+  const horariosDisponiveis = [...new Set([...limites, appointment.inicioMin])]
+    .filter((min) => min >= expediente.inicioMin && min + duracaoMin <= expediente.fimMin)
+    .sort((a, b) => a - b);
 
   function handleConfirmar() {
     const novaData = formatDateMMDDYYYY(parseDateISO(dataIso));
