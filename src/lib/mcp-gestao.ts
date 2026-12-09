@@ -131,11 +131,12 @@ export function registrarFerramentasGestao(server: McpServer) {
     {
       title: "Editar agendamento",
       description:
-        "Altera serviço, duração (minutos), valor estimado e observações de um agendamento existente, sem cancelar. " +
+         "Altera cliente, serviço, duração (minutos), valor estimado e observações de um agendamento existente, sem cancelar. " +
         "Ao trocar o serviço sem informar duração ou valor, usa os do novo serviço. Para mudar data/horário use remarcar_agendamento. " +
         "Se mudar serviço ou duração de um agendamento confirmado, ele volta para 'aguardando'.",
       inputSchema: {
         agendamentoId: z.string().trim().min(1),
+        clienteId: z.string().trim().min(1).optional().describe("Cliente correto (de buscar_cliente); somente antes de iniciar atendimento."),
         servicoId: z.string().trim().min(1).optional().describe("Novo serviço (de listar_servicos)."),
         duracaoMin: z.number().int().min(5).max(720).optional(),
         valorEstimado: z.number().min(0).max(100000).optional(),
@@ -143,14 +144,19 @@ export function registrarFerramentasGestao(server: McpServer) {
       },
       annotations: { ...escrita, idempotentHint: true },
     },
-    ({ agendamentoId, servicoId, duracaoMin, valorEstimado, observacoes }) =>
+    ({ agendamentoId, clienteId, servicoId, duracaoMin, valorEstimado, observacoes }) =>
       executar(async () => {
-        if ([servicoId, duracaoMin, valorEstimado, observacoes].every((v) => v === undefined)) {
+        if ([clienteId, servicoId, duracaoMin, valorEstimado, observacoes].every((v) => v === undefined)) {
           throw new Error("Informe ao menos um campo para alterar.");
         }
         const row = await prisma.agendamento.findUnique({ where: { id: agendamentoId } });
         if (!row) throw new Error("Agendamento não encontrado.");
         const atual = mapAgendamentoRow(row);
+        if (clienteId && clienteId !== atual.clienteId) {
+          if (!["aguardando", "confirmado", "naoCompareceu"].includes(atual.status)) throw new Error("Não é possível trocar o cliente após iniciar o atendimento.");
+          const cliente = await prisma.cliente.findUnique({ where: { id: clienteId }, select: { id: true } });
+          if (!cliente) throw new Error("Cliente não encontrado. Use buscar_cliente.");
+        }
         const trocouServico = servicoId !== undefined && servicoId !== atual.servicoId;
         const servico = trocouServico
           ? await prisma.servico.findUnique({ where: { id: servicoId }, select: { precoPadrao: true, duracaoPadraoMin: true } })
@@ -159,6 +165,7 @@ export function registrarFerramentasGestao(server: McpServer) {
         const duracao = duracaoMin ?? servico?.duracaoPadraoMin ?? atual.fimMin - atual.inicioMin;
         await atualizarAgendamento({
           ...atual,
+          clienteId: clienteId ?? atual.clienteId,
           servicoId: servicoId ?? atual.servicoId,
           fimMin: atual.inicioMin + duracao,
           valorEstimado: valorEstimado ?? servico?.precoPadrao ?? atual.valorEstimado,

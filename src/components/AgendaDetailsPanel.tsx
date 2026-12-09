@@ -28,7 +28,7 @@ type AgendaDetailsPanelProps = {
   onUpdateStatus: (id: string, status: StatusKey) => void;
   onReagendar: () => void;
   /** Abre o formulário de "Novo agendamento" em branco — usado por `naoCompareceu`, que não pode
-   * reaproveitar o registro atual (preserva o histórico da falta). */
+   * reaproveitar o registro atual para um novo horário (preserva o histórico da falta real). */
   onNovoAgendamento: () => void;
   onEdit: () => void;
   /** Abre o atendimento deste agendamento — cria se ainda não existir, senão só direciona. */
@@ -258,9 +258,16 @@ export function AgendaDetailsPanel({
             {d.acoes.reativarEReagendar}
           </button>
         ) : status === "naoCompareceu" ? (
-          <button type="button" onClick={onNovoAgendamento} className={`col-span-2 ${acaoBotaoClasses}`}>
-            {d.acoes.criarNovoAgendamento}
-          </button>
+          <>
+            <button type="button" onClick={() => {
+              if (window.confirm(locale === "pt" ? "Desfazer a falta registrada por engano e reabrir este agendamento?" : "Undo the mistaken no-show and reopen this appointment?")) mudarStatus("confirmado");
+            }} className={`col-span-2 ${acaoBotaoDestaqueClasses}`}>
+              {locale === "pt" ? "Desfazer falta" : "Undo no-show"}
+            </button>
+            <button type="button" onClick={onNovoAgendamento} className={`col-span-2 ${acaoBotaoClasses}`}>
+              {d.acoes.criarNovoAgendamento}
+            </button>
+          </>
         ) : null}
 
         <button type="button" onClick={onEdit} className={`col-span-2 ${acaoBotaoClasses}`}>
