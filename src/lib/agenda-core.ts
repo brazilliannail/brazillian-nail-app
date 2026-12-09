@@ -159,11 +159,12 @@ export async function atualizarAgendamento(agendamento: AgendaAppointment): Prom
  * expõe (`AgendaDetailsPanel`): aguardando → confirmado/cancelado/naoCompareceu, confirmado →
  * cancelado/naoCompareceu. "emAtendimento" e "concluido" nunca são setados por aqui — nascem da
  * sincronização feita por `atendimentos-actions.ts` ao iniciar/concluir/cancelar um atendimento.
- * Estados terminais (concluido, cancelado, naoCompareceu) não têm transição de saída aqui.
+ * Uma falta registrada por engano pode ser corrigida para confirmado; concluido e cancelado continuam terminais.
  */
 const TRANSICOES_STATUS_AGENDAMENTO: Partial<Record<StatusKey, StatusKey[]>> = {
   aguardando: ["confirmado", "cancelado", "naoCompareceu"],
   confirmado: ["cancelado", "naoCompareceu"],
+  naoCompareceu: ["confirmado"],
 };
 
 /** Altera apenas o status de um agendamento (confirmar, cancelar, marcar não compareceu). */
@@ -178,7 +179,9 @@ export async function atualizarStatusAgendamento(id: string, status: StatusKey):
     throw new Error(`Não é possível mudar o status de "${existente.status}" para "${status}".`);
   }
 
-  const row = await prisma.agendamento.update({ where: { id }, data: { status } });
+  const alterado = await prisma.agendamento.updateMany({ where: { id, status: existente.status }, data: { status } });
+  if (alterado.count !== 1) throw new Error("O status mudou. Atualize a agenda e tente novamente.");
+  const row = await prisma.agendamento.findUniqueOrThrow({ where: { id } });
   await sincronizarOrigensDoAgendamento(prisma, row.id);
   return mapAgendamentoRow(row);
 }
