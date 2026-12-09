@@ -51,7 +51,8 @@ function criarServidor() {
       executar(async () => {
         const agendamentos = (await consultarAgendaDoDia(data, nomeCliente)).map((item) => ({
           id: item.id,
-          cliente: item.cliente.nomePreferencia || item.cliente.nome,
+          cliente: item.cliente.nome,
+          nomePreferencia: item.cliente.nomePreferencia,
           servico: item.servico?.nomePt ?? null,
           status: item.status,
           inicio: formatMinutesAsTime(item.inicioMin),
@@ -273,10 +274,10 @@ function criarServidor() {
   server.registerTool(
     "alterar_status_agendamento",
     {
-      title: "Confirmar, cancelar ou marcar falta",
+      title: "Confirmar, cancelar, marcar ou desfazer falta",
       description:
         "Muda o status de um agendamento: confirmado (cliente confirmou), cancelado, ou naoCompareceu (falta). " +
-        "Só vale para agendamentos aguardando ou confirmados.",
+        "Para desfazer uma falta registrada por engano, use confirmado quando o status atual for naoCompareceu. Confirme com a usuária antes.",
       inputSchema: {
         agendamentoId: z.string().trim().min(1).describe("Id do agendamento (ex.: AGD-000041)."),
         status: z.enum(["confirmado", "cancelado", "naoCompareceu"]),
